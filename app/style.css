@@ -50,3 +50,9 @@ dialog{width:min(420px,calc(100% - 20px));padding:0;border:1px solid var(--hair)
 @media(prefers-color-scheme:dark){:root{--over-fill:#ff8094}}
 .macro[data-status=over] progress{--fill:var(--over-fill)}.ring[data-status=over]{background:conic-gradient(var(--over-fill) var(--progress),var(--danger-tint) 0)}.hero:has(.ring[data-status=over]) .percent{color:var(--danger);background:var(--danger-tint)}
 .settings-button{display:inline-flex;align-items:center;gap:6px}.goal-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.goal-fields input{min-width:0}.goal-note{font-size:.875rem;margin:7px 0 0}#goal-history>.foodrow:first-child{border-top:0}
+
+.goal-total{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:var(--pale);border:1px solid var(--hair);border-radius:14px;padding:11px 13px;margin-top:10px}.goal-total output{font-weight:780;font-variant-numeric:tabular-nums;color:var(--blue);font-size:1.35rem}.goal-total .goal-note{margin:2px 0 0}
+
+.food-search{margin-bottom:5px}.catalog-count{font-size:.8rem;color:var(--sub);margin-bottom:4px}
+
+.picker-card{padding:14px}.picker-card h2{margin:0}.picker-card h3{margin:10px 0 2px}.picker-card .food-search{margin-top:10px}.picker-list{display:grid;gap:6px;max-height:45vh;overflow:auto}.picker-result{background:var(--pale);color:var(--ink);border:1px solid var(--hair);white-space:normal;text-align:left;padding:8px 11px;overflow-wrap:anywhere}.picker-result small{display:block;font-weight:500}.picker-result:active:not(:disabled){background:var(--tint)}#picked-preview{color:var(--sub);font-size:.88rem;margin-top:8px}#picker-back{margin-top:8px}#food-picker{max-height:85dvh;overflow:auto}
