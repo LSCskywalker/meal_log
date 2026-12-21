@@ -1,0 +1,5 @@
+식단기록-*.json
+*.backup.json
+.DS_Store
+.env
+.env.*
