@@ -5,6 +5,11 @@ const seeds=[
 {id:"rice",name:"햇반 흰쌀밥",unit:"g",base:210,k:315,c:70,p:5,f:1.5,carb:"label"},
 {id:"chicken",name:"하림 닭가슴살",unit:"g",base:100,k:108,c:1,p:23,f:1.3,carb:"label"},
 {id:"bread",name:"널담 고단백 저당 네모바게트",unit:"g",base:90,k:206,c:31,p:15,f:1.2,carb:"net"}];
+const defaultFolders=[{id:"home",name:"집"},{id:"work",name:"회사"}];
+const folderAll="@all",folderNone="@none";
+const folderNameKey=s=>String(s??"").trim().normalize("NFKC").toLocaleLowerCase("ko-KR");
+const validFolder=f=>f&&typeof f.id==="string"&&/^[a-zA-Z0-9_-]{1,100}$/.test(f.id)&&typeof f.name==="string"&&f.name.trim()&&f.name.length<=35;
+const filteredFoods=(foods,query,folder)=>foods.filter(f=>(!folder||folder===folderAll||(folder===folderNone?!f.folderId:f.folderId===folder))&&foodMatches(f,query));
 const metrics=["k","c","p","f"], exampleDay="2026-12-20";
 const examples=[
  ["1끼",seeds[0],1],["1끼",seeds[1],210],
@@ -25,7 +30,7 @@ const swipeDirection=(x,y)=>Math.abs(x)>=44&&Math.abs(x)>Math.abs(y)*1.2?(x<0?1:
 const searchKey=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu,"");
 const foodMatches=(food,query)=>String(query??"").trim().split(/\s+/u).map(searchKey).filter(Boolean).every(t=>searchKey(food.name).includes(t));
 const validN=(x,max=1000000)=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=max;
-const wellFood=f=>f&&typeof f.id==="string"&&typeof f.name==="string"&&f.name.trim()&&f.name.length<=100&&["g","pack"].includes(f.unit)&&validN(f.base)&&f.base>0&&metrics.every(k=>validN(f[k]))&&["label","net"].includes(f.carb)&&(f.sugar==null||validN(f.sugar));
+const wellFood=f=>f&&typeof f.id==="string"&&typeof f.name==="string"&&f.name.trim()&&f.name.length<=100&&["g","pack"].includes(f.unit)&&validN(f.base)&&f.base>0&&metrics.every(k=>validN(f[k]))&&["label","net"].includes(f.carb)&&(f.sugar==null||validN(f.sugar))&&(f.folderId==null||typeof f.folderId==="string");
 const validPortion=e=>e&&wellFood(e.food)&&validN(e.amount)&&e.amount>0;
 function buildMeal(items,day,meal,idFactory){
  if(!items.length||!items.every(validPortion)||!meals.includes(meal))throw Error("음식이나 끼니를 확인해 주세요.");
@@ -48,16 +53,19 @@ function validated(v){
  if(!Array.isArray(combos)||combos.length>500||!combos.every(c=>c&&typeof c.id==="string"&&typeof c.name==="string"&&c.name.trim()&&c.name.length<=70&&Array.isArray(c.items)&&c.items.length>0&&c.items.length<=100&&c.items.every(validPortion))||new Set(combos.map(c=>c.id)).size!==combos.length)throw Error("조합 백업 형식을 확인해 주세요.");
  const goals=v.goals??[];
  if(!Array.isArray(goals)||goals.length>10000||!goals.every(validGoal)||new Set(goals.map(g=>g.effective)).size!==goals.length)throw Error("목표 백업 형식을 확인해 주세요.");
- return {...v,combos,goals:goals.map(({effective,c,p,f})=>({effective,c,p,f}))};
+ const folders=v.folders??defaultFolders;
+ if(!Array.isArray(folders)||folders.length>100||!folders.every(validFolder)||new Set(folders.map(f=>f.id)).size!==folders.length||new Set(folders.map(f=>folderNameKey(f.name))).size!==folders.length)throw Error("음식 폴더 백업 형식을 확인해 주세요.");
+ const ids=new Set(folders.map(f=>f.id)),foods=v.foods.map(f=>{if(!f.folderId||ids.has(f.folderId))return f;const {folderId,...rest}=f;return rest;});
+ return {...v,foods,combos,folders,goals:goals.map(({effective,c,p,f})=>({effective,c,p,f}))};
 }
 const pickerQuantity=(food,mode,n)=>mode==="serving"?n*food.base:n;
-if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity,weekOf};
+if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity,weekOf,filteredFoods,defaultFolders};
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id),el=(tag,s,cls)=>{const a=document.createElement(tag);if(s!=null)a.textContent=s;if(cls)a.className=cls;return a;};
 const fmt=(n,d=1)=>n.toLocaleString("ko-KR",{maximumFractionDigits:d});
 const unit=f=>f.unit==="pack"?"팩":"g", serving=f=>fmt(f.base,2)+unit(f);
 const preview=v=>fmt(v.k)+" kcal · 탄수 "+fmt(v.c)+"g · 단백질 "+fmt(v.p)+"g · 지방 "+fmt(v.f)+"g";
-let day=dayStr(),editing=null,view="day",calendarMonth=fromDay(day),examplePreference=null,state={version:1,foods:seeds,entries:[],combos:[],goals:[]},basket=[],pickedFood=null,editingFoodId=null,detailMeal=null,timer;
+let day=dayStr(),editing=null,view="day",calendarMonth=fromDay(day),examplePreference=null,state={version:1,foods:seeds,entries:[],combos:[],goals:[],folders:defaultFolders},basket=[],pickedFood=null,editingFoodId=null,detailMeal=null,timer;
 function note(s){$("notice").textContent=s;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,4200);}
 try{const raw=localStorage.getItem(key);if(raw)state=validated(JSON.parse(raw));}catch{note("기존 기록을 읽지 못했어요. 백업 파일을 확인해 주세요.");}
 function commit(next){try{localStorage.setItem(key,JSON.stringify(next));state=next;return true;}catch{note("기록을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.");return false;}}
@@ -184,13 +192,24 @@ $("meal-detail-close").onclick=()=>$("meal-detail").close();
 $("meal-detail-add").onclick=()=>{if(detailMeal)toMealLog(detailMeal);};
 $("meal-detail").onclick=e=>{if(e.target===$("meal-detail"))$("meal-detail").close();};
 $("meal-detail").onclose=()=>{if(view==="day")Array.from(document.querySelectorAll("[data-meal-card]")).find(b=>b.dataset.mealCard===detailMeal)?.focus();};
+function syncFolderSelectors(){
+ for(const id of ["catalog-folder","picker-folder","food-folder"]){
+  const field=$(id),current=field.value,filter=id!=="food-folder";
+  const choices=filter?[new Option("모든 폴더",folderAll),new Option("미분류",folderNone)]:[new Option("미분류","")];
+  choices.push(...state.folders.map(f=>new Option(f.name,f.id)));
+  field.replaceChildren(...choices);
+  if(choices.some(o=>o.value===current))field.value=current;
+ }
+}
+const foodFolderText=f=>state.folders.find(d=>d.id===f.folderId)?.name??"미분류";
 function renderCatalog(){
- const list=state.foods.filter(f=>foodMatches(f,$("catalog-search").value));
+ syncFolderSelectors();
+ const list=filteredFoods(state.foods,$("catalog-search").value,$("catalog-folder").value);
  $("catalog-count").textContent=list.length+"개 음식";
- $("catalog").replaceChildren(...(list.length?list.map(f=>{const d=el("div",null,"foodrow"), t=el("div");t.append(el("strong",f.name),el("small",serving(f)+" · "+fmt(f.k)+" kcal"+(f.carb==="net"?" · 순탄수":f.sugar!=null?" · 당류 "+fmt(f.sugar)+"g":""),"sub"));const edit=el("button","편집","quiet catalog-edit");edit.type="button";edit.dataset.foodId=f.id;edit.setAttribute("aria-label",f.name+" 편집");edit.onclick=()=>openFoodEdit(f);d.append(t,edit);return d;}):[el("p","일치하는 음식이 없어요. 검색어를 바꿔 보세요.","empty")]));
+ $("catalog").replaceChildren(...(list.length?list.map(f=>{const d=el("div",null,"foodrow"), t=el("div");t.append(el("strong",f.name),el("small",serving(f)+" · "+fmt(f.k)+" kcal"+(f.carb==="net"?" · 순탄수":f.sugar!=null?" · 당류 "+fmt(f.sugar)+"g":"")+" · "+foodFolderText(f),"sub"));const edit=el("button","편집","quiet catalog-edit");edit.type="button";edit.dataset.foodId=f.id;edit.setAttribute("aria-label",f.name+" 편집");edit.onclick=()=>openFoodEdit(f);d.append(t,edit);return d;}):[el("p","일치하는 음식이 없어요. 검색어를 바꿔 보세요.","empty")]));
 }
 $("meal").replaceChildren(...meals.map(x=>new Option(x,x)));
-$("catalog-search").oninput=renderCatalog;
+$("catalog-search").oninput=renderCatalog;$("catalog-folder").onchange=renderCatalog;
 const viewHeads={day:"day-head",log:"log-head",foods:"foods-head",settings:"settings-head"};
 function showView(name, focus=false){
  view=name;
@@ -326,7 +345,8 @@ function foodFormMode(active){
 }
 function openFoodEdit(food){
  editingFoodId=food.id;
- for(const k of ["name","unit","base","carb","sugar",...metrics])foodForm.elements[k].value=food[k]??"";
+ syncFolderSelectors();
+ for(const k of ["name","unit","base","carb","sugar","folderId",...metrics])foodForm.elements[k].value=food[k]??"";
  foodFormMode(true);
  $("newfood").open=true;
  foodForm.elements.name.focus();
@@ -335,12 +355,16 @@ function closeFoodForm(){
  editingFoodId=null;foodForm.reset();foodFormMode(false);$("newfood").open=false;
 }
 $("food-edit-cancel").onclick=()=>{const id=editingFoodId;closeFoodForm();const button=[...document.querySelectorAll(".catalog-edit")].find(b=>b.dataset.foodId===id);button?.focus();};
-$("newfood").ontoggle=()=>{if(!$("newfood").open&&editingFoodId)closeFoodForm();};
+$("newfood").ontoggle=()=>{
+ if(!$("newfood").open&&editingFoodId)closeFoodForm();
+ if($("newfood").open&&!editingFoodId){syncFolderSelectors();const folder=$("catalog-folder").value;$("food-folder").value=state.folders.some(f=>f.id===folder)?folder:"";}
+};
 foodForm.onsubmit=e=>{
  e.preventDefault();
  const f=new FormData(foodForm),isEdit=editingFoodId!==null,food={id:editingFoodId??uid(),name:String(f.get("name")).trim(),unit:f.get("unit"),carb:f.get("carb")};
  for(const k of ["base",...metrics])food[k]=Number(f.get(k));
  if(String(f.get("sugar")??"").trim())food.sugar=Number(f.get("sugar"));
+ const folderId=f.get("folderId");if(state.folders.some(f=>f.id===folderId))food.folderId=folderId;
  if(!wellFood(food)){note("음식 이름과 기준량, 영양값을 확인해 주세요.");return;}
  const foods=isEdit?state.foods.map(x=>x.id===food.id?food:x):[...state.foods,food];
  if(commit({...state,foods})){closeFoodForm();if(!isEdit){$("log-search").value="";$("catalog-search").value="";}options(food.id);render();note(isEdit?"음식 정보를 수정했어요. 이전 기록은 그대로예요.":"음식을 추가했어요.");}
@@ -352,11 +376,12 @@ function renderEditMode(){
  $("picker-open").hidden=active;
 }
 function refreshPicker(){
- const list=state.foods.filter(f=>foodMatches(f,$("log-search").value));
+ syncFolderSelectors();
+ const list=filteredFoods(state.foods,$("log-search").value,$("picker-folder").value);
  $("picker-count").textContent=list.length+"개 음식";
  $("picker-list").replaceChildren(...(list.length?list.map(f=>{
   const b=el("button",null,"picker-result");b.type="button";
-  b.append(el("strong",f.name),el("small","1인분 = "+serving(f)+" · "+fmt(f.k)+" kcal","sub"));
+  b.append(el("strong",f.name),el("small","1인분 = "+serving(f)+" · "+fmt(f.k)+" kcal · "+foodFolderText(f),"sub"));
   b.onclick=()=>{pickedFood=f;$("picked-name").textContent=f.name;$("picked-base").textContent="기준 1인분 = "+serving(f);$("picked-unit").querySelector('option[value="g"]').disabled=f.unit!=="g";$("picked-unit").value="serving";$("picked-amount").value=1;$("picked-amount").dataset.mode="serving";$("picker-list-screen").hidden=true;$("picker-portion").hidden=false;refreshPickedPreview();$("picked-amount").focus();};return b;
  }):[el("p","일치하는 음식이 없어요. 검색어를 바꿔 보세요.","empty")]));
 }
@@ -377,7 +402,7 @@ $("picker-close").onclick=()=>$("food-picker").close();
 $("food-picker").onclick=e=>{if(e.target===$("food-picker"))$("food-picker").close();};
 $("food-picker").onclose=()=>$("picker-open").focus();
 $("picker-back").onclick=()=>{showPickerList();$("log-search").focus();};
-$("log-search").oninput=refreshPicker;
+$("log-search").oninput=refreshPicker;$("picker-folder").onchange=refreshPicker;
 $("picked-amount").oninput=refreshPickedPreview;
 $("picked-unit").onchange=()=>{
  const a=$("picked-amount"), mode=$("picked-unit").value,n=a.valueAsNumber;
@@ -405,6 +430,15 @@ $("combo-form").onsubmit=e=>{
  if(state.combos.length>=500){note("저장된 조합을 일부 정리해 주세요.");return;}
  const combo={id:uid(),name,items:basket.map(p=>({food:{...p.food},amount:p.amount}))};
  if(commit({...state,combos:[...state.combos,combo]})){e.currentTarget.reset();$("combo-form").hidden=true;renderExtras();note("조합을 저장했어요.");}
+};
+$("folder-form").onsubmit=e=>{
+ e.preventDefault();const name=$("folder-name").value.trim(),normalized=folderNameKey(name);
+ if(!normalized||state.folders.length>=100){note("폴더 이름 또는 개수를 확인해 주세요.");return;}
+ if(["모든 폴더","미분류"].some(x=>folderNameKey(x)===normalized)||state.folders.some(f=>folderNameKey(f.name)===normalized)){note("이미 사용 중인 폴더 이름이에요.");return;}
+ const folder={id:uid(),name};
+ if(validFolder(folder)&&commit({...state,folders:[...state.folders,folder]})){
+  e.currentTarget.reset();$("new-folder").open=false;$("catalog-search").value="";syncFolderSelectors();$("catalog-folder").value=folder.id;renderCatalog();note("폴더를 추가했어요.");
+ }
 };
 $("export").onclick=()=>{const href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"})),a=el("a");a.href=href;a.download="식단기록-"+dayStr()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);};
 $("import").onchange=async e=>{const file=e.currentTarget.files[0];e.currentTarget.value="";if(!file)return;try{if(file.size>20000000)throw Error("백업 파일이 너무 커요.");const next=validated(JSON.parse(await file.text()));if(confirm("현재 기록과 음식 목록을 이 백업으로 바꿀까요?")&&commit(next)){basket=[];$("combo-form").hidden=true;resetEdit();options();render();note("백업을 가져왔어요.");}}catch{note("백업 파일 형식을 확인해 주세요.");}};
