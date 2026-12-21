@@ -211,10 +211,16 @@ function renderCatalog(){
 $("meal").replaceChildren(...meals.map(x=>new Option(x,x)));
 $("catalog-search").oninput=renderCatalog;$("catalog-folder").onchange=renderCatalog;
 const viewHeads={day:"day-head",log:"log-head",foods:"foods-head",settings:"settings-head"};
-function showView(name, focus=false){
+function showView(name, focus=false, fromTab=false){
+ const animate=fromTab&&view!==name;
  view=name;
  document.querySelector(".datebar").hidden=name==="foods"||name==="settings";$("date-hint").hidden=name==="foods"||name==="settings";$("weekstrip").hidden=name==="foods"||name==="settings";
- for(const key of Object.keys(viewHeads))$("screen-"+key).hidden=key!==name;
+ for(const key of Object.keys(viewHeads)){
+  const screen=$("screen-"+key);
+  if(key!==name)screen.classList.remove("tab-enter");
+  screen.hidden=key!==name;
+  if(key===name&&animate)screen.classList.add("tab-enter");
+ }
  for(const b of document.querySelectorAll("[data-view]")){if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
  if(focus){window.scrollTo(0,0);$(viewHeads[name]).focus({preventScroll:true});}
 }
@@ -294,7 +300,7 @@ $("calendar-close").onclick=()=>$("calendar").close();$("calendar").onclose=()=>
 $("calendar").onclick=e=>{if(e.target===$("calendar"))$("calendar").close();};
 $("month-prev").onclick=()=>moveMonth(-1);$("month-next").onclick=()=>moveMonth(1);
 $("today").onclick=()=>{$("calendar").close();selectDay(dayStr());};
-for(const b of document.querySelectorAll("[data-view]"))b.onclick=()=>showView(b.dataset.view,true);
+for(const b of document.querySelectorAll("[data-view]"))b.onclick=()=>showView(b.dataset.view,true,true);
 const goalForm=$("goals-form"), goalFields=goalForm.elements;
 function setGoalFields(date){
  const t=targetsOn(state.goals,date);
