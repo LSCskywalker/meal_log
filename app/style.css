@@ -162,3 +162,12 @@ dialog.centered-popup{position:fixed;inset:0;margin:auto;width:min(500px,calc(10
 }
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.tabs{background:var(--glass-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:currentColor}}
 .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+
+/* Tab content follows the selected glass pill without animating the navigation. */
+@media(prefers-reduced-motion:no-preference){
+  .tab-enter:not([hidden]){animation:tab-content-in 190ms cubic-bezier(.22,.75,.28,1)}
+  @keyframes tab-content-in{
+    from{opacity:.68;transform:translateY(4px)}
+    to{opacity:1;transform:translateY(0)}
+  }
+}
