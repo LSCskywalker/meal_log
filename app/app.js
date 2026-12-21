@@ -13,6 +13,7 @@ const shift=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return dayStr(new Dat
 const koDays=["일","월","화","수","목","금","토"];
 const fromDay=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d,12);};
 const monthDays=(y,m)=>({leading:new Date(y,m,1,12).getDay(),length:new Date(y,m+1,0,12).getDate()});
+const swipeDirection=(x,y)=>Math.abs(x)>=44&&Math.abs(x)>Math.abs(y)*1.2?(x<0?1:-1):0;
 const validN=(x,max=1000000)=>typeof x==="number"&&Number.isFinite(x)&&x>=0&&x<=max;
 const wellFood=f=>f&&typeof f.id==="string"&&typeof f.name==="string"&&f.name.trim()&&f.name.length<=100&&["g","pack"].includes(f.unit)&&validN(f.base)&&f.base>0&&metrics.every(k=>validN(f[k]))&&["label","net"].includes(f.carb);
 const validPortion=e=>e&&wellFood(e.food)&&validN(e.amount)&&e.amount>0;
@@ -26,7 +27,7 @@ function validated(v){
  if(!Array.isArray(combos)||combos.length>500||!combos.every(c=>c&&typeof c.id==="string"&&typeof c.name==="string"&&c.name.trim()&&c.name.length<=70&&Array.isArray(c.items)&&c.items.length>0&&c.items.length<=100&&c.items.every(validPortion))||new Set(combos.map(c=>c.id)).size!==combos.length)throw Error("조합 백업 형식을 확인해 주세요.");
  return {...v,combos};
 }
-if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays};
+if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection};
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id),el=(tag,s,cls)=>{const a=document.createElement(tag);if(s!=null)a.textContent=s;if(cls)a.className=cls;return a;};
 const fmt=(n,d=1)=>n.toLocaleString("ko-KR",{maximumFractionDigits:d});
@@ -112,6 +113,37 @@ function renderCalendar(focusDay=false){
  if(focusDay)($("calendar-grid").querySelector('[aria-pressed="true"]')??$("calendar-grid").querySelector("button"))?.focus();
 }
 function moveMonth(n){calendarMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+n,1,12);renderCalendar();}
+const dateBar=document.querySelector(".datebar"), dateOpen=$("date-open");
+let swipe=null, suppressClickUntil=0;
+dateBar.addEventListener("pointerdown",e=>{
+ if(!e.isPrimary||e.button!==0)return;
+ suppressClickUntil=0;
+ swipe={id:e.pointerId,x:e.clientX,y:e.clientY,horizontal:false};
+});
+dateBar.addEventListener("pointermove",e=>{
+ if(!swipe||swipe.id!==e.pointerId)return;
+ const x=e.clientX-swipe.x,y=e.clientY-swipe.y;
+ if(!swipe.horizontal){
+  if(Math.abs(y)>12&&Math.abs(y)>Math.abs(x)){swipe=null;return;}
+  if(Math.abs(x)<10||Math.abs(x)<Math.abs(y)*1.2)return;
+  swipe.horizontal=true;dateBar.classList.add("dragging");
+  dateBar.setPointerCapture(e.pointerId);
+ }
+ const displacement=Math.max(-32,Math.min(32,x*.4));
+ dateOpen.style.setProperty("--drag-x",displacement+"px");
+});
+function endSwipe(e,cancel=false){
+ if(!swipe||swipe.id!==e.pointerId)return;
+ const a=swipe;swipe=null;dateBar.classList.remove("dragging");dateOpen.style.removeProperty("--drag-x");
+ if(!a.horizontal)return;
+ suppressClickUntil=Date.now()+400;
+ if(!cancel){const n=swipeDirection(e.clientX-a.x,e.clientY-a.y);if(n)selectDay(shift(day,n));}
+}
+dateBar.addEventListener("pointerup",e=>endSwipe(e));
+dateBar.addEventListener("pointercancel",e=>endSwipe(e,true));
+dateBar.addEventListener("lostpointercapture",e=>endSwipe(e,true));
+dateBar.addEventListener("pointerleave",e=>{if(swipe&&!swipe.horizontal)endSwipe(e,true);});
+dateBar.addEventListener("click",e=>{if(e.detail>0&&Date.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
 $("prev").onclick=()=>selectDay(shift(day,-1));$("next").onclick=()=>selectDay(shift(day,1));
 $("date-open").onclick=()=>{calendarMonth=fromDay(day);renderCalendar();$("calendar").showModal();$("date-open").setAttribute("aria-expanded","true");renderCalendar(true);};
 $("calendar-close").onclick=()=>$("calendar").close();$("calendar").onclose=()=>{$("date-open").setAttribute("aria-expanded","false");$("date-open").focus();};
