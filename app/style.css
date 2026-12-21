@@ -102,3 +102,34 @@ html,body{background-color:var(--bg)}.mix-panel{border:1px solid var(--hair)}.mi
 .tile-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.tile-name{font-size:clamp(.9rem,3.7vw,1.08rem);font-weight:700}.tile-kcal{font-size:clamp(1.12rem,5.2vw,1.7rem);line-height:1.06;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.tile-count{font-size:.76rem;color:var(--sub);font-weight:560}
 .snack-tile{grid-column:1/-1;aspect-ratio:auto;min-height:67px;display:grid;grid-template-columns:30px 1fr;align-items:center;position:relative;padding:9px 12px 9px 13px}.snack-tile .tile-top{display:contents}.snack-tile .tile-top svg{width:25px}.snack-tile .tile-status{position:absolute;right:12px;top:50%;translate:0 -50%}.snack-tile .tile-copy{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 11px;padding-right:29px}.snack-tile .tile-kcal{font-size:1.15rem}
 #meal-detail{max-height:85dvh;overflow:auto}#meal-detail .muted{font-size:.86rem;margin:2px 0 0}
+
+/* Pastel accents sampled from the selected palette. Background and type remain neutral. */
+:root{
+ --swatch-yellow:#fef0b3;--swatch-peach:#ffe5cb;--swatch-pink:#fec2d2;--swatch-mint:#b9f1da;--swatch-light-lime:#e8f9b6;--swatch-sky:#c9f1ff;--swatch-blue:#a6d7ea;--swatch-ice:#ecf0ff;
+ --diet-progress:var(--swatch-blue);--summary-protein:var(--swatch-mint);
+ --c:var(--swatch-blue);--p:var(--swatch-mint);--f:var(--swatch-yellow);
+ --over-fill:var(--swatch-pink);--danger-tint:var(--swatch-pink);--danger:var(--ink);--ring:var(--ink)
+}
+.meal-tile[data-meal-card="1끼"]{--meal-accent:var(--swatch-sky)}
+.meal-tile[data-meal-card="2끼"]{--meal-accent:var(--swatch-mint)}
+.meal-tile[data-meal-card="3끼"]{--meal-accent:var(--swatch-light-lime)}
+.meal-tile[data-meal-card="4끼"]{--meal-accent:var(--swatch-peach)}
+.meal-tile[data-meal-card="간식"]{--meal-accent:var(--swatch-ice)}
+.meal-tile,.meal-tile[data-filled=true]{background:var(--meal-accent);border-color:var(--hair)}
+.meal-tile .tile-status{background:var(--card);color:var(--ink)}
+.meal-tile[data-filled=true] .tile-status{background:var(--ink);color:var(--card)}
+.meal-tile:active:not(:disabled){background:var(--tint);color:var(--ink)}
+.summary-line.food .metric-dot{background:var(--swatch-sky);color:#171719}
+.summary-line.protein .metric-dot{background:var(--swatch-mint);color:#171719}
+.summary-line.balance .metric-dot{background:var(--swatch-yellow);color:#171719}
+.hero:has(.ring[data-status=over]) .percent,.macro-delta[data-status=over]{color:#171719;background:var(--swatch-pink)}
+.hero-copy #remaining[data-status=over]{color:var(--ink)}
+.macro-delta[data-status=met]{color:var(--ink);background:var(--swatch-mint)}
+.macro-delta[data-status=met]{color:#171719}
+.progress,.kbar progress,.macro progress{box-shadow:inset 0 0 0 1px var(--hair)}
+@media(prefers-color-scheme:dark){
+ .meal-tile,.meal-tile[data-filled=true]{background:var(--card);border-color:var(--hair)}
+ .meal-tile .tile-top svg{color:var(--meal-accent)}
+ .meal-tile .tile-status,.meal-tile[data-filled=true] .tile-status{background:var(--meal-accent);color:#171719}
+ .meal-tile:active:not(:disabled){background:var(--tint);color:var(--ink)}
+}
