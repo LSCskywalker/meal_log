@@ -19,6 +19,7 @@ const dayStr=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,
 const shift=(s,n)=>{const [y,m,d]=s.split("-").map(Number);return dayStr(new Date(y,m-1,d+n,12));};
 const koDays=["일","월","화","수","목","금","토"];
 const fromDay=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d,12);};
+const weekOf=s=>Array.from({length:7},(_,i)=>shift(s,i-fromDay(s).getDay()));
 const monthDays=(y,m)=>({leading:new Date(y,m,1,12).getDay(),length:new Date(y,m+1,0,12).getDate()});
 const swipeDirection=(x,y)=>Math.abs(x)>=44&&Math.abs(x)>Math.abs(y)*1.2?(x<0?1:-1):0;
 const searchKey=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu,"");
@@ -50,7 +51,7 @@ function validated(v){
  return {...v,combos,goals:goals.map(({effective,c,p,f})=>({effective,c,p,f}))};
 }
 const pickerQuantity=(food,mode,n)=>mode==="serving"?n*food.base:n;
-if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity};
+if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity,weekOf};
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id),el=(tag,s,cls)=>{const a=document.createElement(tag);if(s!=null)a.textContent=s;if(cls)a.className=cls;return a;};
 const fmt=(n,d=1)=>n.toLocaleString("ko-KR",{maximumFractionDigits:d});
@@ -107,6 +108,13 @@ function render(){
  const example=day===exampleDay&&(examplePreference??!realEntries.length);
  const targets=targetsOn(state.goals,day);
  const entries=example?examples:realEntries,v=sum(entries),diff=targets.k-v.k;
+ const pPercent=targets.p>0?Math.min(100,100*v.p/targets.p):(v.p>0?100:0);
+ $("protein-ring").style.setProperty("--protein-progress",pPercent+"%");
+ $("protein-ring").dataset.status=v.p>targets.p?"over":"within";
+ $("summary-protein").textContent=fmt(v.p)+" / "+fmt(targets.p)+"g";
+ $("summary-kcal").textContent=fmt(v.k)+" / "+fmt(targets.k,0)+" kcal";
+ const mixTotal=4*v.c+4*v.p+9*v.f;
+ $("macro-mix").replaceChildren(...[["c","탄수",4],["p","단백질",4],["f","지방",9]].map(([k,label,factor])=>{const item=el("div",null,"mix-item");item.dataset.metric=k;item.append(el("span",label),el("strong",mixTotal>0?fmt(100*v[k]*factor/mixTotal)+"%":"–"));return item;}));
  $("example-panel").hidden=day!==exampleDay;
  $("example-copy").textContent=example?"실제 기록에는 저장되지 않아요. 현재 날짜에 적용되는 목표로 비교해요.":"실제 기록을 보고 있어요. 예시는 따로 볼 수 있어요.";
  $("example-toggle").textContent=example?"예시 숨기기":"가상 식단 보기";
@@ -130,7 +138,7 @@ $("catalog-search").oninput=renderCatalog;
 const viewHeads={day:"day-head",log:"log-head",foods:"foods-head",settings:"settings-head"};
 function showView(name, focus=false){
  view=name;
- document.querySelector(".datebar").hidden=name==="foods"||name==="settings";$("date-hint").hidden=name==="foods"||name==="settings";
+ document.querySelector(".datebar").hidden=name==="foods"||name==="settings";$("date-hint").hidden=name==="foods"||name==="settings";$("weekstrip").hidden=name==="foods"||name==="settings";
  for(const key of Object.keys(viewHeads))$("screen-"+key).hidden=key!==name;
  for(const b of document.querySelectorAll("[data-view]")){if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
  if(focus){window.scrollTo(0,0);$(viewHeads[name]).focus({preventScroll:true});}
@@ -138,8 +146,22 @@ function showView(name, focus=false){
 function renderDate(){
  const d=fromDay(day), label=(d.getMonth()+1)+"월 "+d.getDate()+"일 "+koDays[d.getDay()]+"요일";
  const current=day===dayStr();
- $("day-title").textContent=current?"오늘":label;
- $("day-sub").textContent=current?label:d.getFullYear()+"년";
+ $("day-title").textContent=d.getFullYear()+"년 "+(d.getMonth()+1)+"월";
+ $("day-sub").textContent=current?"오늘 · "+label:label;
+ $("summary-date").textContent=day.replaceAll("-",".");
+ const written=new Set(state.entries.map(x=>x.day));
+ $("weekstrip").setAttribute("aria-label",d.getFullYear()+"년 "+(d.getMonth()+1)+"월 선택 주");
+ $("weekstrip").replaceChildren(...weekOf(day).map((k,i)=>{
+  const dt=fromDay(k),b=el("button",null,"week-day");b.type="button";b.dataset.day=k;
+  b.setAttribute("aria-label",dt.getFullYear()+"년 "+(dt.getMonth()+1)+"월 "+dt.getDate()+"일 "+koDays[i]+"요일"+(k===dayStr()?", 오늘":"")+(written.has(k)?", 기록 있음":""));
+  b.setAttribute("aria-pressed",String(k===day));
+  if(written.has(k))b.classList.add("marked");
+  if(dt.getMonth()!==d.getMonth())b.classList.add("other-month");
+  if(k===dayStr())b.classList.add("today-chip");
+  b.append(el("span",koDays[i],"weekday"),el("strong",String(dt.getDate()),"day-number"));
+  b.onclick=()=>{selectDay(k);$("weekstrip").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});};
+  return b;
+ }));
  $("date-open").setAttribute("aria-label","날짜 선택, "+(current?"오늘 ":d.getFullYear()+"년 ")+label);
  $("log-day").textContent="기록할 날짜: "+label;
 }
@@ -232,6 +254,7 @@ goalForm.onsubmit=e=>{
  const goals=[...(state.goals??[]).filter(g=>g.effective!==goal.effective),goal];
  if(commit({...state,goals})){render();renderGoalHistory();note(goal.effective+"부터 적용할 목표를 저장했어요.");}
 };
+$("summary-settings").onclick=()=>$("open-settings").click();
 $("quick-add").onclick=()=>{resetEdit();renderExtras();showView("log",true);};
 $("food").onchange=()=>amountPreview(true);$("amount").oninput=()=>amountPreview();$("cancel").onclick=()=>{resetEdit();options();amountPreview(true);renderExtras();};
 $("logform").onsubmit=e=>{e.preventDefault();if(!editing)return;const food=lookup(),amount=$("amount").valueAsNumber;if(!food||!validN(amount)||amount<=0)return;const entry={id:editing??uid(),day,meal:$("meal").value,amount,food:{...food}};
