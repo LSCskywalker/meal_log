@@ -55,7 +55,7 @@ dialog{width:min(420px,calc(100% - 20px));padding:0;border:1px solid var(--hair)
 
 .food-search{margin-bottom:5px}.catalog-count{font-size:.8rem;color:var(--sub);margin-bottom:4px}
 
-.picker-card{padding:14px}.picker-card h2{margin:0}.picker-card h3{margin:10px 0 2px}.picker-card .food-search{margin-top:10px}.picker-list{display:grid;gap:6px;max-height:45vh;overflow:auto}.picker-result{background:var(--pale);color:var(--ink);border:1px solid var(--hair);white-space:normal;text-align:left;padding:8px 11px;overflow-wrap:anywhere}.picker-result small{display:block;font-weight:500}.picker-result:active:not(:disabled){background:var(--tint)}#picked-preview{color:var(--sub);font-size:.88rem;margin-top:8px}#picker-back{margin-top:8px}#food-picker{max-height:85dvh;overflow:auto}
+.picker-card{padding:14px}.picker-card h2{margin:0}.picker-card h3{margin:10px 0 2px}.picker-card .food-search{margin-top:10px}.picker-list{display:grid;gap:6px}.picker-result{background:var(--pale);color:var(--ink);border:1px solid var(--hair);white-space:normal;text-align:left;padding:8px 11px;overflow-wrap:anywhere}.picker-result small{display:block;font-weight:500}.picker-result:active:not(:disabled){background:var(--tint)}#picked-preview{color:var(--sub);font-size:.88rem;margin-top:8px}#picker-back{margin-top:8px}
 
 :root{--bg:#f3f7f9;--card:#fff;--ink:#162834;--sub:#455d69;--hair:#dce8ec;--track:#dcedf0;--marker:#132d3d;--cream:#eef7dc;--chart-background:#f4fbfd;--summary-protein:#16819e;--diet-progress:#3188bd;--mix-background:#1f3542;--mix-ink:#fff;--mix-sub:#e1ebee}
 @media(prefers-color-scheme:dark){:root{--bg:#132027;--card:#1b2e35;--ink:#f0fcfc;--sub:#bed2d5;--hair:#3b555b;--track:#304b51;--marker:#a2e0f8;--cream:#34472c;--chart-background:#203740;--summary-protein:#7ccee9;--diet-progress:#6fbfe9;--mix-background:#253f4b;--mix-ink:#fff;--mix-sub:#e7f3f5}}
@@ -101,7 +101,7 @@ html,body{background-color:var(--bg)}.mix-panel{border:1px solid var(--hair)}.mi
 .meal-tile[data-filled=true]{background:var(--card)}.meal-tile:active:not(:disabled){background:var(--tint);color:var(--ink)}.tile-top{display:flex;justify-content:space-between;align-items:flex-start;gap:5px;width:100%}.tile-top svg{width:clamp(25px,8vw,43px);height:auto;aspect-ratio:1;color:var(--sub);flex:none}.tile-status{display:grid;place-items:center;background:var(--tint);border-radius:999px;font-size:1rem;line-height:1;width:25px;aspect-ratio:1;flex:none}.meal-tile[data-filled=true] .tile-status{background:var(--marker);color:var(--card)}
 .tile-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.tile-name{font-size:clamp(.9rem,3.7vw,1.08rem);font-weight:700}.tile-kcal{font-size:clamp(1.12rem,5.2vw,1.7rem);line-height:1.06;letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.tile-count{font-size:.76rem;color:var(--sub);font-weight:560}
 .snack-tile{grid-column:1/-1;aspect-ratio:auto;min-height:67px;display:grid;grid-template-columns:30px 1fr;align-items:center;position:relative;padding:9px 12px 9px 13px}.snack-tile .tile-top{display:contents}.snack-tile .tile-top svg{width:25px}.snack-tile .tile-status{position:absolute;right:12px;top:50%;translate:0 -50%}.snack-tile .tile-copy{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:4px 11px;padding-right:29px}.snack-tile .tile-kcal{font-size:1.15rem}
-#meal-detail{max-height:85dvh;overflow:auto}#meal-detail .muted{font-size:.86rem;margin:2px 0 0}
+#meal-detail .muted{font-size:.86rem;margin:2px 0 0}
 
 /* Pastel accents sampled from the selected palette. Background and type remain neutral. */
 :root{
@@ -141,3 +141,6 @@ html,body{background-color:var(--bg)}.mix-panel{border:1px solid var(--hair)}.mi
 @media(prefers-color-scheme:dark){:root{--over-fill:#ff425a;--danger:#ffa5af;--danger-tint:#41151d}}
 .hero:has(.ring[data-status=over]) .percent,.macro-delta[data-status=over]{color:var(--danger);background:var(--danger-tint)}
 .hero-copy #remaining[data-status=over]{color:var(--danger)}
+
+/* Keep meal and food dialogs centered on touch screens as well. */
+dialog.centered-popup{position:fixed;inset:0;margin:auto;width:min(500px,calc(100% - 32px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px - max(env(safe-area-inset-top),env(safe-area-inset-bottom)) * 2);border-radius:23px;padding:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:14px}
