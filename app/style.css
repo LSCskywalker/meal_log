@@ -144,3 +144,21 @@ html,body{background-color:var(--bg)}.mix-panel{border:1px solid var(--hair)}.mi
 
 /* Keep meal and food dialogs centered on touch screens as well. */
 dialog.centered-popup{position:fixed;inset:0;margin:auto;width:min(500px,calc(100% - 32px));max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px - max(env(safe-area-inset-top),env(safe-area-inset-bottom)) * 2);border-radius:23px;padding:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:14px}
+
+/* Floating glass tab bar, with an opaque fallback for reduced transparency. */
+:root{--glass-solid:#fff;--glass-fill:linear-gradient(155deg,#ffffffde,#f4fbffd0);--glass-edge:#dbe5ed;--glass-glint:#fff;--glass-shadow:#23355024;--glass-active:linear-gradient(165deg,#ffffffed,#c9f1ffb8);--glass-active-edge:#a6d7ea;--glass-active-ink:#193746}
+@media(prefers-color-scheme:dark){:root{--glass-solid:#191b20;--glass-fill:linear-gradient(155deg,#31383cbf,#101418d9);--glass-edge:#ffffff40;--glass-glint:#ffffff33;--glass-shadow:#0009;--glass-active:linear-gradient(165deg,#c9f1ff55,#a6d7ea33);--glass-active-edge:#a6d7ea78;--glass-active-ink:#e8fbff}}
+.shell{padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+.tabs{--tab-index:0;isolation:isolate;bottom:calc(9px + env(safe-area-inset-bottom));width:min(calc(100% - 24px),550px);padding:5px;gap:0;border:1px solid var(--glass-edge);border-radius:999px;background:var(--glass-solid);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 1px 0 var(--glass-glint),0 5px 22px var(--glass-shadow)}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.tabs{background:var(--glass-fill);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5)}}
+.tabs button{position:relative;z-index:1;min-height:52px;border-radius:999px;font-size:.8125rem;font-weight:650;color:var(--ink);gap:2px}
+.tabs button[aria-current=page],.tabs button:active:not(:disabled){color:var(--glass-active-ink);background:var(--glass-active);box-shadow:inset 0 0 0 1px var(--glass-active-edge)}
+.tabs button:focus-visible{outline-offset:-3px}
+@supports selector(:has(*)){
+  .tabs:has([data-view=log][aria-current=page]){--tab-index:1}
+  .tabs:has([data-view=foods][aria-current=page]){--tab-index:2}
+  .tabs:has([aria-current=page])::before{content:"";position:absolute;z-index:0;pointer-events:none;inset:5px auto 5px 5px;width:calc((100% - 10px) / 3);border-radius:999px;background:var(--glass-active);box-shadow:inset 0 1px 0 var(--glass-glint),inset 0 0 0 1px var(--glass-active-edge);transform:translateX(calc(var(--tab-index) * 100%));transition:transform 240ms cubic-bezier(.22,.8,.28,1)}
+  .tabs button[aria-current=page],.tabs button:active:not(:disabled){background:transparent;box-shadow:none}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.tabs{background:var(--glass-solid);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:currentColor}}
+.toast{bottom:calc(82px + env(safe-area-inset-bottom))}
