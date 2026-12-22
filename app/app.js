@@ -58,8 +58,32 @@ function validated(v){
  const ids=new Set(folders.map(f=>f.id)),foods=v.foods.map(f=>{if(!f.folderId||ids.has(f.folderId))return f;const {folderId,...rest}=f;return rest;});
  return {...v,foods,combos,folders,goals:goals.map(({effective,c,p,f})=>({effective,c,p,f}))};
 }
+// Reconcile independent changes by record identity, not by replacing the whole
+// snapshot. A same-record conflict requires the user to review the latest data.
+const collections={foods:"id",entries:"id",combos:"id",goals:"effective",folders:"id"};
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function mergeChanges(base,next,latest){
+ const merged={...latest};
+ for(const [name,identity] of Object.entries(collections)){
+  const b=new Map(base[name].map(x=>[x[identity],x]));
+  const n=new Map(next[name].map(x=>[x[identity],x]));
+  const l=new Map(latest[name].map(x=>[x[identity],x]));
+  for(const id of new Set([...b.keys(),...n.keys()])){
+   if(same(b.get(id),n.get(id)))continue;
+   if(!same(b.get(id),l.get(id))&&!same(n.get(id),l.get(id)))throw Error("conflict");
+   if(n.has(id))l.set(id,n.get(id));else l.delete(id);
+  }
+  merged[name]=[...l.values()];
+ }
+ return validated(merged);
+}
+function prepareSave(base,next,baseRaw,raw,replace=false){
+ if(raw===baseRaw)return validated(next);
+ if(replace||raw===null)throw Error("conflict");
+ return mergeChanges(base,next,validated(JSON.parse(raw)));
+}
 const pickerQuantity=(food,mode,n)=>mode==="serving"?n*food.base:n;
-if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity,weekOf,filteredFoods,defaultFolders};
+if(typeof module!=="undefined")module.exports={scale,sum,seeds,shift,validated,buildMeal,monthDays,swipeDirection,exampleDay,examples,targetsOn,validGoal,macroEnergy,foodMatches,pickerQuantity,weekOf,filteredFoods,defaultFolders,mergeChanges,prepareSave};
 if(typeof document!=="undefined"){
 const $=id=>document.getElementById(id),el=(tag,s,cls)=>{const a=document.createElement(tag);if(s!=null)a.textContent=s;if(cls)a.className=cls;return a;};
 const fmt=(n,d=1)=>n.toLocaleString("ko-KR",{maximumFractionDigits:d});
@@ -67,8 +91,43 @@ const unit=f=>f.unit==="pack"?"팩":"g", serving=f=>fmt(f.base,2)+unit(f);
 const preview=v=>fmt(v.k)+" kcal · 탄수 "+fmt(v.c)+"g · 단백질 "+fmt(v.p)+"g · 지방 "+fmt(v.f)+"g";
 let day=dayStr(),editing=null,view="day",calendarMonth=fromDay(day),examplePreference=null,state={version:1,foods:seeds,entries:[],combos:[],goals:[],folders:defaultFolders},basket=[],pickedFood=null,editingFoodId=null,detailMeal=null,timer;
 function note(s){$("notice").textContent=s;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,4200);}
-try{const raw=localStorage.getItem(key);if(raw)state=validated(JSON.parse(raw));}catch{note("기존 기록을 읽지 못했어요. 백업 파일을 확인해 주세요.");}
-function commit(next){try{localStorage.setItem(key,JSON.stringify(next));state=next;return true;}catch{note("기록을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.");return false;}}
+let stateRaw=null,storageReadable=true,storageAccessed=false,saving=false;
+try{stateRaw=localStorage.getItem(key);storageAccessed=true;if(stateRaw!==null)state=validated(JSON.parse(stateRaw));}catch{storageReadable=false;note("기존 기록을 읽지 못했어요. 백업 파일을 확인해 주세요.");}
+function conflictNotice(){
+ $("notice").textContent="다른 탭에서 같은 기록을 변경했어요. 기존 기록과 지금 입력한 내용은 그대로예요. 최신 기록을 확인하고 다시 입력해 주세요.";
+ $("notice").hidden=false;clearTimeout(timer);
+ $("storage-conflict").hidden=false;
+ if(document.querySelector("dialog[open]"))alert("다른 탭과 저장 내용이 충돌했어요. 기록은 덮어쓰지 않았어요. 팝업을 닫으면 최신 기록 불러오기 안내를 확인할 수 있어요.");
+}
+$("conflict-reload").onclick=()=>{if(confirm("최신 기록을 불러오면 저장하지 않은 입력은 초기화돼요. 계속할까요?"))location.reload();};
+async function commit(next,{replace=false}={}){
+ if(saving){note("저장 중이에요. 잠시 후 다시 시도해 주세요.");return false;}
+ if(!storageReadable&&!(replace&&storageAccessed)){note("기존 기록을 읽지 못해 저장을 중단했어요. 기록은 덮어쓰지 않았어요.");return false;}
+ saving=true;
+ const base=state,baseRaw=stateRaw;
+ // The lock serializes updated clients sharing the same origin. Older browsers
+ // without Web Locks still compare the raw saved value immediately before write.
+ const write=()=>{
+  const raw=localStorage.getItem(key);
+  let value;
+  try{value=prepareSave(base,next,baseRaw,raw,replace);}catch{if(raw!==baseRaw)conflictNotice();else note("저장할 기록의 형식 또는 개수를 확인해 주세요.");return false;}
+  if(localStorage.getItem(key)!==raw){conflictNotice();return false;}
+  const serialized=JSON.stringify(value);
+  localStorage.setItem(key,serialized);stateRaw=serialized;state=value;storageReadable=true;
+  if(raw!==baseRaw){try{render();renderGoalHistory();}catch{/* A successful save must never be reported as failed. */}}
+  $("storage-conflict").hidden=true;
+  return true;
+ };
+ try{
+  if(navigator.locks?.request)return await navigator.locks.request(key+"-write",{mode:"exclusive",ifAvailable:true},lock=>{
+   if(!lock){note("다른 탭에서 저장 중이에요. 입력은 그대로 있으니 다시 저장해 주세요.");return false;}
+   return write();
+  });
+  return write();
+ }catch{note("기록을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.");return false;}
+ finally{saving=false;}
+}
+
 function uid(){return globalThis.crypto?.randomUUID?.()??Date.now().toString(36)+Math.random().toString(36).slice(2);}
 function lookup(){
  const original=editing&&state.entries.find(e=>e.id===editing)?.food;
@@ -100,16 +159,17 @@ function renderExtras(){
   const row=el("div",null,"entry"), label=el("div"), actions=el("div",null,"actions"),add=el("button","한 번에 기록"),del=el("button","삭제","quiet");
   add.disabled=Boolean(editing);add.setAttribute("aria-label",c.name+" 한 번에 기록");del.setAttribute("aria-label",c.name+" 조합 삭제");label.append(el("strong",c.name),el("small",c.items.map(p=>p.food.name+" "+fmt(p.amount,2)+unit(p.food)).join(" + "),"sub"),el("small",preview(sum(c.items)),"sub"));
   add.onclick=()=>saveBatch(c.items,c.name,false);
-  del.onclick=()=>{if(confirm("‘"+c.name+"’ 조합을 삭제할까요? 이미 기록한 식사는 그대로 남아요.")&&commit({...state,combos:state.combos.filter(x=>x.id!==c.id)})){renderExtras();note("조합을 삭제했어요.");}};
+  del.onclick=async()=>{if(confirm("‘"+c.name+"’ 조합을 삭제할까요? 이미 기록한 식사는 그대로 남아요.")&&await commit({...state,combos:state.combos.filter(x=>x.id!==c.id)})){renderExtras();note("조합을 삭제했어요.");}};
   actions.append(add,del);row.append(label,actions);return row;
  }));
 }
-function saveBatch(items,name,consume){
+async function saveBatch(items,name,consume){
  if(editing||!items.length)return;
- let entries;try{entries=buildMeal(items,day,$("meal").value,uid);}catch(err){note(err.message);return;}
- if(commit({...state,entries:[...state.entries,...entries]})){
-   if(day===exampleDay)examplePreference=false;
-   if(consume){basket=[];$("combo-form").hidden=true;}render();note((name?name+" · ":"")+entries.length+"개 음식을 기록했어요.");
+ const recordedDay=day,recordedItems=[...items];
+ let entries;try{entries=buildMeal(recordedItems,recordedDay,$("meal").value,uid);}catch(err){note(err.message);return;}
+ if(await commit({...state,entries:[...state.entries,...entries]})){
+   if(recordedDay===exampleDay&&day===recordedDay)examplePreference=false;
+   if(consume){basket=basket.filter(p=>!recordedItems.includes(p));$("combo-form").hidden=true;}render();note((name?name+" · ":"")+entries.length+"개 음식을 기록했어요.");
  }
 }
 function render(){
@@ -179,9 +239,9 @@ function renderMealDetail(list,example){
   info.append(el("strong",e.food.name),el("small",fmt(e.amount,2)+unit(e.food)+" · "+preview(scale(e.food,e.amount)),"sub"));
   if(!example)for(const [label,fn] of [["수정",()=>{
    $("meal-detail").close();editing=e.id;options(e.food.id);$("meal").value=e.meal;$("amount").value=e.amount;renderEditMode();renderExtras();amountPreview();showView("log");$("amount").focus();
-  }],["삭제",()=>{
+  }],["삭제",async()=>{
    if(!confirm(e.food.name+" 기록을 삭제할까요?"))return;
-   if(commit({...state,entries:state.entries.filter(x=>x.id!==e.id)})){if(editing===e.id)resetEdit();render();note("기록을 삭제했어요.");}
+   if(await commit({...state,entries:state.entries.filter(x=>x.id!==e.id)})){if(editing===e.id)resetEdit();render();note("기록을 삭제했어요.");}
   }]]){
    const b=el("button",label,"quiet");b.type="button";b.setAttribute("aria-label",e.food.name+" "+label);b.onclick=fn;actions.append(b);
   }
@@ -329,18 +389,18 @@ function renderGoalEnergy(){
  $("goal-energy").textContent=validMacros(g)?fmt(macroEnergy(g),0)+" kcal":"— kcal";
 }
 for(const k of macroKeys)goalFields[k].oninput=renderGoalEnergy;
-goalForm.onsubmit=e=>{
+goalForm.onsubmit=async e=>{
  e.preventDefault();const goal=readGoalForm();
  if(!validGoal(goal)){note("적용 날짜와 목표 숫자를 확인해 주세요.");return;}
  const goals=[...(state.goals??[]).filter(g=>g.effective!==goal.effective),goal];
- if(commit({...state,goals})){render();renderGoalHistory();note(goal.effective+"부터 적용할 목표를 저장했어요.");}
+ if(await commit({...state,goals})){render();renderGoalHistory();note(goal.effective+"부터 적용할 목표를 저장했어요.");}
 };
 $("summary-settings").onclick=()=>$("open-settings").click();
 $("quick-add").onclick=()=>{resetEdit();renderExtras();showView("log",true);};
 $("food").onchange=()=>amountPreview(true);$("amount").oninput=()=>amountPreview();$("cancel").onclick=()=>{resetEdit();options();amountPreview(true);renderExtras();};
-$("logform").onsubmit=e=>{e.preventDefault();if(!editing)return;const food=lookup(),amount=$("amount").valueAsNumber;if(!food||!validN(amount)||amount<=0)return;const entry={id:editing??uid(),day,meal:$("meal").value,amount,food:{...food}};
+$("logform").onsubmit=async e=>{e.preventDefault();if(!editing)return;const food=lookup(),amount=$("amount").valueAsNumber;if(!food||!validN(amount)||amount<=0)return;const entry={id:editing??uid(),day,meal:$("meal").value,amount,food:{...food}};
  const entries=editing?state.entries.map(x=>x.id===editing?entry:x):[...state.entries,entry];
- if(commit({...state,entries})){if(day===exampleDay)examplePreference=false;resetEdit();render();note("기록을 저장했어요.");}
+ if(await commit({...state,entries})){if(day===exampleDay)examplePreference=false;resetEdit();render();note("기록을 저장했어요.");}
 };
 const foodForm=$("foodform");
 function foodFormMode(active){
@@ -365,7 +425,7 @@ $("newfood").ontoggle=()=>{
  if(!$("newfood").open&&editingFoodId)closeFoodForm();
  if($("newfood").open&&!editingFoodId){syncFolderSelectors();const folder=$("catalog-folder").value;$("food-folder").value=state.folders.some(f=>f.id===folder)?folder:"";}
 };
-foodForm.onsubmit=e=>{
+foodForm.onsubmit=async e=>{
  e.preventDefault();
  const f=new FormData(foodForm),isEdit=editingFoodId!==null,food={id:editingFoodId??uid(),name:String(f.get("name")).trim(),unit:f.get("unit"),carb:f.get("carb")};
  for(const k of ["base",...metrics])food[k]=Number(f.get(k));
@@ -373,7 +433,7 @@ foodForm.onsubmit=e=>{
  const folderId=f.get("folderId");if(state.folders.some(f=>f.id===folderId))food.folderId=folderId;
  if(!wellFood(food)){note("음식 이름과 기준량, 영양값을 확인해 주세요.");return;}
  const foods=isEdit?state.foods.map(x=>x.id===food.id?food:x):[...state.foods,food];
- if(commit({...state,foods})){closeFoodForm();if(!isEdit){$("log-search").value="";$("catalog-search").value="";}options(food.id);render();note(isEdit?"음식 정보를 수정했어요. 이전 기록은 그대로예요.":"음식을 추가했어요.");}
+ if(await commit({...state,foods})){closeFoodForm();if(!isEdit){$("log-search").value="";$("catalog-search").value="";}options(food.id);render();note(isEdit?"음식 정보를 수정했어요. 이전 기록은 그대로예요.":"음식을 추가했어요.");}
 };
 $("meal").onchange=renderExtras;
 function renderEditMode(){
@@ -430,23 +490,23 @@ $("picker-portion").onsubmit=e=>{
 $("batch-add").onclick=()=>saveBatch(basket,"",true);
 $("combo-save-open").onclick=()=>{$("combo-form").hidden=false;$("combo-name").focus();};
 $("combo-cancel").onclick=()=>{$("combo-form").hidden=true;};
-$("combo-form").onsubmit=e=>{
+$("combo-form").onsubmit=async e=>{
  e.preventDefault();const name=$("combo-name").value.trim();
  if(!name||!basket.length)return;
  if(state.combos.length>=500){note("저장된 조합을 일부 정리해 주세요.");return;}
  const combo={id:uid(),name,items:basket.map(p=>({food:{...p.food},amount:p.amount}))};
- if(commit({...state,combos:[...state.combos,combo]})){e.currentTarget.reset();$("combo-form").hidden=true;renderExtras();note("조합을 저장했어요.");}
+ if(await commit({...state,combos:[...state.combos,combo]})){$("combo-form").reset();$("combo-form").hidden=true;renderExtras();note("조합을 저장했어요.");}
 };
-$("folder-form").onsubmit=e=>{
+$("folder-form").onsubmit=async e=>{
  e.preventDefault();const name=$("folder-name").value.trim(),normalized=folderNameKey(name);
  if(!normalized||state.folders.length>=100){note("폴더 이름 또는 개수를 확인해 주세요.");return;}
  if(["모든 폴더","미분류"].some(x=>folderNameKey(x)===normalized)||state.folders.some(f=>folderNameKey(f.name)===normalized)){note("이미 사용 중인 폴더 이름이에요.");return;}
  const folder={id:uid(),name};
- if(validFolder(folder)&&commit({...state,folders:[...state.folders,folder]})){
-  e.currentTarget.reset();$("new-folder").open=false;$("catalog-search").value="";syncFolderSelectors();$("catalog-folder").value=folder.id;renderCatalog();note("폴더를 추가했어요.");
+ if(validFolder(folder)&&await commit({...state,folders:[...state.folders,folder]})){
+  $("folder-form").reset();$("new-folder").open=false;$("catalog-search").value="";syncFolderSelectors();$("catalog-folder").value=folder.id;renderCatalog();note("폴더를 추가했어요.");
  }
 };
-$("export").onclick=()=>{const href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"})),a=el("a");a.href=href;a.download="식단기록-"+dayStr()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);};
-$("import").onchange=async e=>{const file=e.currentTarget.files[0];e.currentTarget.value="";if(!file)return;try{if(file.size>20000000)throw Error("백업 파일이 너무 커요.");const next=validated(JSON.parse(await file.text()));if(confirm("현재 기록과 음식 목록을 이 백업으로 바꿀까요?")&&commit(next)){basket=[];$("combo-form").hidden=true;resetEdit();options();render();note("백업을 가져왔어요.");}}catch{note("백업 파일 형식을 확인해 주세요.");}};
+$("export").onclick=()=>{let saved;try{const raw=localStorage.getItem(key);saved=raw===null?state:validated(JSON.parse(raw));}catch{note("저장된 기록을 읽지 못했어요. 백업을 만들지 않았어요.");return;}const href=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:"application/json"})),a=el("a");a.href=href;a.download="식단기록-"+dayStr()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);};
+$("import").onchange=async e=>{const file=e.currentTarget.files[0];e.currentTarget.value="";if(!file)return;try{if(file.size>20000000)throw Error("백업 파일이 너무 커요.");const next=validated(JSON.parse(await file.text()));if(confirm("현재 기록과 음식 목록을 이 백업으로 바꿀까요?")&&await commit(next,{replace:true})){basket=[];$("combo-form").hidden=true;resetEdit();options();render();note("백업을 가져왔어요.");}}catch{note("백업 파일 형식을 확인해 주세요.");}};
 options();render();
 }
